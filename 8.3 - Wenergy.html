@@ -1,0 +1,1706 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wenergy — Know your energy, own your day</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#4CAF82',
+            'primary-dark': '#2E9E63',
+            mint: { light: '#F2FAF6', DEFAULT: '#EAF5EE' },
+            forest: { DEFAULT: '#1A2E23', muted: '#6B8F7A' },
+            warning: '#E8935A',
+            success: '#4CAF82',
+          },
+          fontFamily: { nunito: ['Nunito', 'sans-serif'] },
+          borderRadius: { card: '16px', btn: '12px' },
+        },
+      },
+    };
+  </script>
+  <style>
+    * { font-family: 'Nunito', sans-serif; }
+    a { text-decoration: none !important; }
+    body { background: linear-gradient(180deg, #F2FAF6 0%, #EAF5EE 100%); min-height: 100vh; }
+    .energy-ring { transition: stroke-dashoffset 0.8s ease-in-out; }
+    .page { display: none; }
+    .page.active { display: block; }
+    .nav-item.active { background: #4CAF82; color: white; }
+    .nav-item:not(.active):hover { background: #EAF5EE; }
+    .task-card { transition: all 0.2s ease; }
+    .task-card:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(0,0,0,0.08); }
+    .mood-btn { transition: all 0.15s ease; }
+    .mood-btn:hover, .mood-btn.selected { transform: scale(1.15); }
+    .onboarding-step { display: none; }
+    .onboarding-step.active { display: flex; }
+    .slider-track { -webkit-appearance: none; appearance: none; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #4CAF82, #EAF5EE); outline: none; }
+    .slider-track::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%; background: #2E9E63; cursor: pointer; border: 3px solid white; box-shadow: 0 2px 6px rgba(0,0,0,0.15); }
+    .fade-in { animation: fadeIn 0.3s ease-in-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .heatmap-cell { width: 48px; height: 48px; border-radius: 8px; transition: all 0.2s ease; cursor: pointer; }
+    .heatmap-cell:hover { transform: scale(1.1); }
+    .calendar-day { transition: all 0.15s ease; }
+    .calendar-day:hover { background: #EAF5EE; }
+    .modal-overlay { background: rgba(26,46,35,0.4); backdrop-filter: blur(4px); }
+    .checklist-item { cursor: pointer; }
+    .checklist-item:hover { background: #F2FAF6; }
+    input[type="checkbox"] { accent-color: #4CAF82; width: 18px; height: 18px; cursor: pointer; }
+    select, input[type="text"], input[type="time"], input[type="date"], textarea {
+      border: 1.5px solid #d1e7d9; border-radius: 12px; padding: 10px 14px; outline: none;
+      transition: border-color 0.2s; font-family: 'Nunito', sans-serif;
+    }
+    select:focus, input[type="text"]:focus, input[type="time"]:focus, input[type="date"]:focus, textarea:focus {
+      border-color: #4CAF82; box-shadow: 0 0 0 3px rgba(76,175,130,0.12);
+    }
+    .timer-display { font-variant-numeric: tabular-nums; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #b8d5c4; border-radius: 3px; }
+  </style>
+</head>
+<body class="text-forest font-nunito">
+
+  <!-- ==================== ONBOARDING ==================== -->
+  <div id="onboarding-screen" class="min-h-screen flex items-center justify-center p-4" style="display:none;">
+    <div class="bg-white rounded-card shadow-lg max-w-xl w-full p-8 md:p-10">
+      <!-- Progress -->
+      <div class="flex items-center justify-between mb-8">
+        <div class="flex items-center gap-2">
+          <svg class="w-7 h-7 text-primary" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 3v1m0 16v1m8.66-13.66l-.71.71M4.05 19.07l-.71.71M21 12h-1M4 12H3m16.66 7.66l-.71-.71M4.05 4.93l-.71-.71"/><circle cx="12" cy="12" r="4"/></svg>
+          <span class="font-bold text-lg text-primary">Wenergy</span>
+        </div>
+        <span id="onboarding-progress" class="text-sm text-forest-muted font-semibold">Bước 1 / 4</span>
+      </div>
+      <div class="w-full bg-mint rounded-full h-2 mb-8">
+        <div id="progress-bar" class="bg-primary h-2 rounded-full transition-all duration-500" style="width: 25%"></div>
+      </div>
+
+      <!-- Step 1: About You -->
+      <div id="step-1" class="onboarding-step active flex-col gap-6">
+        <h2 class="text-2xl font-bold text-forest">Về bạn</h2>
+        <p class="text-forest-muted">Hãy cho Wenergy biết một chút về bạn nhé!</p>
+        <div class="space-y-5 mt-4">
+          <div>
+            <label class="block text-sm font-semibold text-forest mb-1.5">Tên của bạn</label>
+            <input type="text" id="ob-name" placeholder="VD: Minh" class="w-full" />
+          </div>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-semibold text-forest mb-1.5">Giờ bắt đầu làm việc</label>
+              <input type="time" id="ob-work-start" value="09:00" class="w-full" />
+            </div>
+            <div>
+              <label class="block text-sm font-semibold text-forest mb-1.5">Giờ kết thúc</label>
+              <input type="time" id="ob-work-end" value="18:00" class="w-full" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-semibold text-forest mb-1.5">Nghỉ trưa từ</label>
+              <input type="time" id="ob-lunch-start" value="12:00" class="w-full" />
+            </div>
+            <div>
+              <label class="block text-sm font-semibold text-forest mb-1.5">Đến</label>
+              <input type="time" id="ob-lunch-end" value="13:00" class="w-full" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-forest mb-2">Tính cách</label>
+            <div class="flex items-center gap-3">
+              <span class="text-sm text-forest-muted whitespace-nowrap">Hướng nội</span>
+              <input type="range" id="ob-personality" min="0" max="100" value="50" class="slider-track flex-1" />
+              <span class="text-sm text-forest-muted whitespace-nowrap">Hướng ngoại</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2: Work -->
+      <div id="step-2" class="onboarding-step flex-col gap-6">
+        <h2 class="text-2xl font-bold text-forest">Công việc</h2>
+        <p class="text-forest-muted">Wenergy sẽ hiểu cách bạn làm việc tốt hơn.</p>
+        <div class="space-y-5 mt-4">
+          <div>
+            <label class="block text-sm font-semibold text-forest mb-1.5">Team / Role</label>
+            <input type="text" id="ob-role" placeholder="VD: UA Specialist" class="w-full" />
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-forest mb-2">Công việc thường gặp</label>
+            <div class="grid grid-cols-2 gap-2" id="work-tasks-grid">
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Plan / Proposal" /> <span class="text-sm">Plan / Proposal</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Creative Production" /> <span class="text-sm">Creative Production</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Research" /> <span class="text-sm">Research</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Briefing Creative" /> <span class="text-sm">Briefing Creative</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Cross-team meeting" /> <span class="text-sm">Cross-team meeting</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Stakeholder report" /> <span class="text-sm">Stakeholder report</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Community management" /> <span class="text-sm">Community management</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="UA Campaign optimization" /> <span class="text-sm">UA Campaign optimization</span></label>
+            </div>
+            <input type="text" id="ob-work-other" placeholder="Thêm khác..." class="w-full mt-2" />
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-forest mb-1.5">Khung giờ thường kém hiệu quả nhất</label>
+            <input type="text" id="ob-low-energy-time" placeholder="VD: 13:00–14:00" class="w-full" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 3: Recharge -->
+      <div id="step-3" class="onboarding-step flex-col gap-6">
+        <h2 class="text-2xl font-bold text-forest">Nạp năng lượng</h2>
+        <p class="text-forest-muted">Bạn recharge bằng cách nào?</p>
+        <div class="space-y-5 mt-4">
+          <div>
+            <label class="block text-sm font-semibold text-forest mb-2">Hoạt động recharge</label>
+            <div class="grid grid-cols-2 gap-2" id="recharge-grid">
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Đi bộ" /> <span class="text-sm">Đi bộ</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Trà/Cà phê" /> <span class="text-sm">Trà/Cà phê</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Ăn nhẹ" /> <span class="text-sm">Ăn nhẹ</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Chat đồng nghiệp" /> <span class="text-sm">Chat đồng nghiệp</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Nghe nhạc" /> <span class="text-sm">Nghe nhạc</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Xem video ngắn" /> <span class="text-sm">Xem video ngắn</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Ngủ trưa" /> <span class="text-sm">Ngủ trưa</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Thở/Ngồi yên" /> <span class="text-sm">Thở/Ngồi yên</span></label>
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-forest mb-2">Gu nhạc khi làm việc</label>
+            <div class="grid grid-cols-3 gap-2" id="music-grid">
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Lo-fi" /> <span class="text-sm">Lo-fi</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Chill" /> <span class="text-sm">Chill</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Pop" /> <span class="text-sm">Pop</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Indie Pop" /> <span class="text-sm">Indie Pop</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Electronic" /> <span class="text-sm">Electronic</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Classical" /> <span class="text-sm">Classical</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="V-Pop" /> <span class="text-sm">V-Pop</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Alt" /> <span class="text-sm">Alt</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Không nhạc" /> <span class="text-sm">Không nhạc</span></label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 4: Connect -->
+      <div id="step-4" class="onboarding-step flex-col gap-6">
+        <h2 class="text-2xl font-bold text-forest">Kết nối</h2>
+        <p class="text-forest-muted">Wenergy sẽ nhắc bạn đúng lúc.</p>
+        <div class="space-y-5 mt-4">
+          <div>
+            <label class="block text-sm font-semibold text-forest mb-2">Kênh nhận motivation</label>
+            <div class="grid grid-cols-2 gap-2" id="channel-grid">
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Telegram bot" /> <span class="text-sm">Telegram bot</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="Quote trong app" /> <span class="text-sm">Quote trong app</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="YouTube Shorts" /> <span class="text-sm">YouTube Shorts</span></label>
+              <label class="checklist-item flex items-center gap-2.5 p-2.5 rounded-btn"><input type="checkbox" value="TikTok" /> <span class="text-sm">TikTok</span></label>
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-forest mb-1.5">Telegram username (nếu chọn Telegram)</label>
+            <input type="text" id="ob-telegram" placeholder="@username" class="w-full" />
+          </div>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-semibold text-forest mb-1.5">Morning check-in</label>
+              <input type="time" id="ob-morning-time" value="08:50" class="w-full" />
+            </div>
+            <div>
+              <label class="block text-sm font-semibold text-forest mb-1.5">End-of-day review</label>
+              <input type="time" id="ob-evening-time" value="17:10" class="w-full" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Navigation buttons -->
+      <div class="flex justify-between mt-8">
+        <button id="btn-prev" onclick="prevStep()" class="px-6 py-3 rounded-btn text-forest-muted font-semibold hover:bg-mint transition-colors cursor-pointer" style="visibility:hidden;">Quay lại</button>
+        <button id="btn-next" onclick="nextStep()" class="px-8 py-3 rounded-btn bg-primary text-white font-bold hover:bg-primary-dark transition-colors cursor-pointer">Tiếp tục</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN APP ==================== -->
+  <div id="app-screen" class="flex min-h-screen" style="display:none;">
+    <!-- Sidebar -->
+    <aside class="w-64 bg-white shadow-md flex flex-col fixed h-full z-30">
+      <div class="p-6 flex items-center gap-2.5 border-b border-mint">
+        <svg class="w-8 h-8 text-primary" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 3v1m0 16v1m8.66-13.66l-.71.71M4.05 19.07l-.71.71M21 12h-1M4 12H3m16.66 7.66l-.71-.71M4.05 4.93l-.71-.71"/><circle cx="12" cy="12" r="4"/></svg>
+        <span class="font-bold text-xl text-primary">Wenergy</span>
+      </div>
+      <nav class="flex-1 p-4 space-y-1">
+        <button onclick="showPage('dashboard')" data-page="dashboard" class="nav-item active w-full flex items-center gap-3 px-4 py-3 rounded-btn font-semibold text-sm cursor-pointer transition-colors">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          Dashboard
+        </button>
+        <button onclick="showPage('tasks')" data-page="tasks" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-btn font-semibold text-sm cursor-pointer transition-colors text-forest-muted">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+          Tasks
+        </button>
+        <button onclick="showPage('calendar')" data-page="calendar" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-btn font-semibold text-sm cursor-pointer transition-colors text-forest-muted">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+          Lịch
+        </button>
+        <button onclick="showPage('insights')" data-page="insights" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-btn font-semibold text-sm cursor-pointer transition-colors text-forest-muted">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+          Insights
+        </button>
+      </nav>
+      <!-- Mini energy in sidebar -->
+      <div class="p-4 border-t border-mint">
+        <div class="flex items-center gap-3">
+          <div class="relative w-10 h-10">
+            <svg class="w-10 h-10 -rotate-90" viewBox="0 0 36 36">
+              <circle cx="18" cy="18" r="15" fill="none" stroke="#EAF5EE" stroke-width="3"/>
+              <circle id="sidebar-energy-ring" cx="18" cy="18" r="15" fill="none" stroke="#4CAF82" stroke-width="3" stroke-dasharray="94.25" stroke-dashoffset="28.27" stroke-linecap="round" class="energy-ring"/>
+            </svg>
+            <span id="sidebar-energy-text" class="absolute inset-0 flex items-center justify-center text-xs font-bold text-primary">70%</span>
+          </div>
+          <div>
+            <p id="sidebar-user-name" class="text-sm font-bold text-forest">User</p>
+            <p class="text-xs text-forest-muted">Energy hôm nay</p>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 ml-64">
+      <!-- Header -->
+      <header class="sticky top-0 z-20 bg-white/80 backdrop-blur-md border-b border-mint px-8 py-4 flex items-center justify-between">
+        <div>
+          <h1 id="page-title" class="text-xl font-bold text-forest">Dashboard</h1>
+          <p id="header-date" class="text-sm text-forest-muted"></p>
+        </div>
+        <div class="flex items-center gap-4">
+          <button onclick="openCheckIn()" class="flex items-center gap-2 px-4 py-2.5 bg-primary text-white rounded-btn font-semibold text-sm hover:bg-primary-dark transition-colors cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            Check-in
+          </button>
+          <div id="header-avatar" class="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-white font-bold text-sm cursor-pointer">W</div>
+        </div>
+      </header>
+
+      <!-- ===== DASHBOARD PAGE ===== -->
+      <div id="page-dashboard" class="page active fade-in p-8">
+        <div class="grid grid-cols-12 gap-6">
+          <!-- Left: Main content -->
+          <div class="col-span-8 space-y-6">
+            <!-- Energy Circle + Today Summary -->
+            <div class="bg-white rounded-card shadow-sm p-8 flex items-center gap-10">
+              <div class="relative flex-shrink-0">
+                <svg class="w-44 h-44 -rotate-90" viewBox="0 0 120 120">
+                  <defs>
+                    <linearGradient id="energyGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" style="stop-color:#4CAF82"/>
+                      <stop offset="100%" style="stop-color:#2E9E63"/>
+                    </linearGradient>
+                  </defs>
+                  <circle cx="60" cy="60" r="52" fill="none" stroke="#EAF5EE" stroke-width="10"/>
+                  <circle id="main-energy-ring" cx="60" cy="60" r="52" fill="none" stroke="url(#energyGrad)" stroke-width="10" stroke-dasharray="326.73" stroke-dashoffset="98.02" stroke-linecap="round" class="energy-ring"/>
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                  <span id="main-energy-percent" class="text-4xl font-bold text-forest">70%</span>
+                  <span id="main-energy-label" class="text-sm text-forest-muted mt-1">Energy</span>
+                </div>
+              </div>
+              <div class="flex-1 space-y-4">
+                <div>
+                  <h2 class="text-2xl font-bold text-forest" id="greeting-text">Chào buổi sáng!</h2>
+                  <p class="text-forest-muted mt-1" id="greeting-sub">Hôm nay bạn đang ở mức năng lượng tốt.</p>
+                </div>
+                <div id="mood-display" class="flex items-center gap-2">
+                  <span class="text-sm text-forest-muted">Mood:</span>
+                  <span id="current-mood" class="text-sm font-semibold text-primary">Chưa check-in</span>
+                </div>
+                <div id="energy-alert" class="hidden bg-warning/10 border border-warning/30 rounded-btn p-3 flex items-center gap-2">
+                  <svg class="w-5 h-5 text-warning flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                  <span class="text-sm text-warning font-semibold">Bạn đang ở khung giờ low energy. Hãy nghỉ ngơi!</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Quick Actions -->
+            <div class="grid grid-cols-2 gap-4">
+              <button onclick="openCheckIn()" class="bg-white rounded-card shadow-sm p-5 flex items-center gap-4 hover:shadow-md transition-shadow cursor-pointer text-left">
+                <div class="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center">
+                  <svg class="w-6 h-6 text-primary" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 3v1m0 16v1m8.66-13.66l-.71.71M4.05 19.07l-.71.71M21 12h-1M4 12H3"/><circle cx="12" cy="12" r="4"/></svg>
+                </div>
+                <div>
+                  <p class="font-bold text-forest">Morning Check-in</p>
+                  <p class="text-sm text-forest-muted">Ghi nhận energy & mood</p>
+                </div>
+              </button>
+              <button onclick="showPage('tasks'); openAddTask()" class="bg-white rounded-card shadow-sm p-5 flex items-center gap-4 hover:shadow-md transition-shadow cursor-pointer text-left">
+                <div class="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center">
+                  <svg class="w-6 h-6 text-primary" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                </div>
+                <div>
+                  <p class="font-bold text-forest">Thêm Task</p>
+                  <p class="text-sm text-forest-muted">Tạo task mới cho hôm nay</p>
+                </div>
+              </button>
+            </div>
+
+            <!-- Today Timeline -->
+            <div class="bg-white rounded-card shadow-sm p-6">
+              <h3 class="font-bold text-forest mb-4 flex items-center gap-2">
+                <svg class="w-5 h-5 text-primary" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+                Timeline hôm nay
+              </h3>
+              <div id="dashboard-timeline" class="space-y-3">
+                <!-- Filled by JS -->
+              </div>
+              <div id="dashboard-empty" class="text-center py-8 text-forest-muted">
+                <svg class="w-12 h-12 mx-auto mb-3 text-forest-muted/40" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                <p>Chưa có task nào hôm nay</p>
+                <p class="text-sm mt-1">Thêm task để bắt đầu ngày mới!</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Sidebar widgets -->
+          <div class="col-span-4 space-y-6">
+            <!-- Mini Calendar -->
+            <div class="bg-white rounded-card shadow-sm p-5">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="font-bold text-forest text-sm" id="cal-month-title"></h3>
+                <div class="flex gap-1">
+                  <button onclick="calPrev()" class="w-7 h-7 rounded-full hover:bg-mint flex items-center justify-center cursor-pointer">
+                    <svg class="w-4 h-4 text-forest-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 19l-7-7 7-7"/></svg>
+                  </button>
+                  <button onclick="calNext()" class="w-7 h-7 rounded-full hover:bg-mint flex items-center justify-center cursor-pointer">
+                    <svg class="w-4 h-4 text-forest-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div id="mini-calendar" class="grid grid-cols-7 gap-1 text-center text-xs">
+                <!-- Filled by JS -->
+              </div>
+            </div>
+
+            <!-- Recharge Suggestions -->
+            <div class="bg-white rounded-card shadow-sm p-5">
+              <h3 class="font-bold text-forest text-sm mb-3 flex items-center gap-2">
+                <svg class="w-4 h-4 text-primary" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                Gợi ý Recharge
+              </h3>
+              <div id="recharge-suggestions" class="space-y-2">
+                <!-- Filled by JS -->
+              </div>
+            </div>
+
+            <!-- Music Suggestion -->
+            <div class="bg-white rounded-card shadow-sm p-5">
+              <h3 class="font-bold text-forest text-sm mb-3 flex items-center gap-2">
+                <svg class="w-4 h-4 text-primary" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                Nhạc gợi ý
+              </h3>
+              <div id="music-suggestions" class="space-y-2">
+                <!-- Filled by JS -->
+              </div>
+            </div>
+
+            <!-- Motivation Quote -->
+            <div class="bg-gradient-to-br from-primary/10 to-mint rounded-card p-5">
+              <p id="daily-quote" class="text-sm text-forest italic leading-relaxed">"Năng lượng của bạn là tài sản quý nhất. Hãy đầu tư nó thông minh."</p>
+              <p id="daily-quote-author" class="text-xs text-forest-muted mt-2 font-semibold">— Wenergy</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== TASKS PAGE ===== -->
+      <div id="page-tasks" class="page fade-in p-8">
+        <div class="grid grid-cols-12 gap-6">
+          <div class="col-span-8 space-y-6">
+            <!-- Task filters -->
+            <div class="flex items-center gap-3">
+              <button onclick="filterTasks('all')" class="task-filter active px-4 py-2 rounded-btn text-sm font-semibold bg-primary text-white cursor-pointer transition-colors" data-filter="all">Tất cả</button>
+              <button onclick="filterTasks('high')" class="task-filter px-4 py-2 rounded-btn text-sm font-semibold bg-white text-forest-muted cursor-pointer hover:bg-mint transition-colors" data-filter="high">High Energy</button>
+              <button onclick="filterTasks('medium')" class="task-filter px-4 py-2 rounded-btn text-sm font-semibold bg-white text-forest-muted cursor-pointer hover:bg-mint transition-colors" data-filter="medium">Medium</button>
+              <button onclick="filterTasks('low')" class="task-filter px-4 py-2 rounded-btn text-sm font-semibold bg-white text-forest-muted cursor-pointer hover:bg-mint transition-colors" data-filter="low">Low Energy</button>
+              <div class="flex-1"></div>
+              <button onclick="openAddTask()" class="flex items-center gap-2 px-4 py-2.5 bg-primary text-white rounded-btn font-semibold text-sm hover:bg-primary-dark transition-colors cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                Thêm Task
+              </button>
+            </div>
+
+            <!-- Task List -->
+            <div id="task-list" class="space-y-3">
+              <!-- Filled by JS -->
+            </div>
+            <div id="tasks-empty" class="text-center py-12 text-forest-muted">
+              <svg class="w-16 h-16 mx-auto mb-4 text-forest-muted/30" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+              <p class="font-semibold">Chưa có task nào</p>
+              <p class="text-sm mt-1">Bấm "Thêm Task" để bắt đầu!</p>
+            </div>
+          </div>
+
+          <!-- Task Sidebar -->
+          <div class="col-span-4 space-y-6">
+            <!-- Active Timer -->
+            <div id="active-timer-card" class="bg-white rounded-card shadow-sm p-5 hidden">
+              <h3 class="font-bold text-forest text-sm mb-3 flex items-center gap-2">
+                <svg class="w-4 h-4 text-primary" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+                Đang thực hiện
+              </h3>
+              <p id="timer-task-name" class="font-semibold text-forest mb-2">Task name</p>
+              <p id="timer-display" class="timer-display text-3xl font-bold text-primary mb-4">00:00:00</p>
+              <button id="timer-stop-btn" onclick="stopTask()" class="w-full py-2.5 bg-warning/10 text-warning rounded-btn font-semibold text-sm hover:bg-warning/20 transition-colors cursor-pointer flex items-center justify-center gap-2">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
+                Kết thúc
+              </button>
+            </div>
+
+            <!-- Energy + Recharge mini -->
+            <div class="bg-white rounded-card shadow-sm p-5">
+              <h3 class="font-bold text-forest text-sm mb-3">Energy hiện tại</h3>
+              <div class="flex items-center gap-3 mb-4">
+                <div class="flex-1 bg-mint rounded-full h-3">
+                  <div id="task-energy-bar" class="bg-primary h-3 rounded-full transition-all duration-500" style="width: 70%"></div>
+                </div>
+                <span id="task-energy-text" class="text-sm font-bold text-primary">70%</span>
+              </div>
+              <div id="task-recharge-suggestions" class="space-y-2">
+                <!-- Filled by JS -->
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== CALENDAR PAGE ===== -->
+      <div id="page-calendar" class="page fade-in p-8">
+        <div class="grid grid-cols-12 gap-6">
+          <div class="col-span-8">
+            <div class="bg-white rounded-card shadow-sm p-6">
+              <div class="flex items-center justify-between mb-6">
+                <h3 id="full-cal-title" class="font-bold text-lg text-forest"></h3>
+                <div class="flex gap-2">
+                  <button onclick="fullCalPrev()" class="w-9 h-9 rounded-full hover:bg-mint flex items-center justify-center cursor-pointer transition-colors">
+                    <svg class="w-5 h-5 text-forest-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 19l-7-7 7-7"/></svg>
+                  </button>
+                  <button onclick="fullCalToday()" class="px-3 py-1.5 rounded-btn text-sm font-semibold text-primary hover:bg-primary/10 transition-colors cursor-pointer">Hôm nay</button>
+                  <button onclick="fullCalNext()" class="w-9 h-9 rounded-full hover:bg-mint flex items-center justify-center cursor-pointer transition-colors">
+                    <svg class="w-5 h-5 text-forest-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="grid grid-cols-7 gap-px bg-mint rounded-card overflow-hidden">
+                <div class="bg-mint-light p-2 text-center text-xs font-semibold text-forest-muted">T2</div>
+                <div class="bg-mint-light p-2 text-center text-xs font-semibold text-forest-muted">T3</div>
+                <div class="bg-mint-light p-2 text-center text-xs font-semibold text-forest-muted">T4</div>
+                <div class="bg-mint-light p-2 text-center text-xs font-semibold text-forest-muted">T5</div>
+                <div class="bg-mint-light p-2 text-center text-xs font-semibold text-forest-muted">T6</div>
+                <div class="bg-mint-light p-2 text-center text-xs font-semibold text-forest-muted">T7</div>
+                <div class="bg-mint-light p-2 text-center text-xs font-semibold text-forest-muted">CN</div>
+              </div>
+              <div id="full-calendar-grid" class="grid grid-cols-7 gap-px bg-mint">
+                <!-- Filled by JS -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Day Detail Panel -->
+          <div class="col-span-4">
+            <div id="day-detail-panel" class="bg-white rounded-card shadow-sm p-6">
+              <div id="day-detail-content">
+                <div class="text-center py-8 text-forest-muted">
+                  <svg class="w-12 h-12 mx-auto mb-3 text-forest-muted/30" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                  <p class="text-sm">Chọn một ngày để xem chi tiết</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== INSIGHTS PAGE ===== -->
+      <div id="page-insights" class="page fade-in p-8">
+        <div class="space-y-6">
+          <!-- Weekly Summary Cards -->
+          <div class="grid grid-cols-4 gap-4">
+            <div class="bg-white rounded-card shadow-sm p-5">
+              <p class="text-sm text-forest-muted mb-1">Avg Energy</p>
+              <p id="insight-avg-energy" class="text-2xl font-bold text-primary">68%</p>
+            </div>
+            <div class="bg-white rounded-card shadow-sm p-5">
+              <p class="text-sm text-forest-muted mb-1">Tasks hoàn thành</p>
+              <p id="insight-tasks-done" class="text-2xl font-bold text-forest">12</p>
+            </div>
+            <div class="bg-white rounded-card shadow-sm p-5">
+              <p class="text-sm text-forest-muted mb-1">Số lần recharge</p>
+              <p id="insight-recharges" class="text-2xl font-bold text-forest">5</p>
+            </div>
+            <div class="bg-white rounded-card shadow-sm p-5">
+              <p class="text-sm text-forest-muted mb-1">Productivity</p>
+              <p id="insight-productivity" class="text-2xl font-bold text-success flex items-center gap-1">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M7 17l5-5 4 4 6-8"/></svg>
+                +12%
+              </p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-6">
+            <!-- Energy Heatmap -->
+            <div class="bg-white rounded-card shadow-sm p-6">
+              <h3 class="font-bold text-forest mb-4">Heatmap Energy (tuần này)</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full">
+                  <thead>
+                    <tr>
+                      <th class="text-xs text-forest-muted font-semibold p-1 text-left w-12"></th>
+                      <th class="text-xs text-forest-muted font-semibold p-1">9h</th>
+                      <th class="text-xs text-forest-muted font-semibold p-1">10h</th>
+                      <th class="text-xs text-forest-muted font-semibold p-1">11h</th>
+                      <th class="text-xs text-forest-muted font-semibold p-1">12h</th>
+                      <th class="text-xs text-forest-muted font-semibold p-1">13h</th>
+                      <th class="text-xs text-forest-muted font-semibold p-1">14h</th>
+                      <th class="text-xs text-forest-muted font-semibold p-1">15h</th>
+                      <th class="text-xs text-forest-muted font-semibold p-1">16h</th>
+                      <th class="text-xs text-forest-muted font-semibold p-1">17h</th>
+                    </tr>
+                  </thead>
+                  <tbody id="heatmap-body">
+                    <!-- Filled by JS -->
+                  </tbody>
+                </table>
+              </div>
+              <div class="flex items-center gap-2 mt-4 text-xs text-forest-muted">
+                <span>Thấp</span>
+                <div class="flex gap-1">
+                  <div class="w-4 h-4 rounded bg-warning/30"></div>
+                  <div class="w-4 h-4 rounded bg-warning/60"></div>
+                  <div class="w-4 h-4 rounded bg-primary/40"></div>
+                  <div class="w-4 h-4 rounded bg-primary/70"></div>
+                  <div class="w-4 h-4 rounded bg-primary"></div>
+                </div>
+                <span>Cao</span>
+              </div>
+            </div>
+
+            <!-- Productivity by Task Type -->
+            <div class="bg-white rounded-card shadow-sm p-6">
+              <h3 class="font-bold text-forest mb-4">Productivity theo loại task</h3>
+              <canvas id="chart-productivity" height="220"></canvas>
+            </div>
+          </div>
+
+          <!-- Pattern Cards -->
+          <div class="grid grid-cols-4 gap-4">
+            <div class="bg-white rounded-card shadow-sm p-5">
+              <div class="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center mb-3">
+                <svg class="w-5 h-5 text-primary" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+              </div>
+              <p class="text-sm font-bold text-forest">Peak Hour</p>
+              <p id="pattern-peak" class="text-lg font-bold text-primary mt-1">9:00 – 11:00</p>
+              <p class="text-xs text-forest-muted mt-1">Khung giờ năng lượng cao nhất</p>
+            </div>
+            <div class="bg-white rounded-card shadow-sm p-5">
+              <div class="w-10 h-10 bg-warning/10 rounded-full flex items-center justify-center mb-3">
+                <svg class="w-5 h-5 text-warning" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18.364 5.636a9 9 0 010 12.728M15.536 8.464a5 5 0 010 7.072"/><circle cx="12" cy="12" r="1"/></svg>
+              </div>
+              <p class="text-sm font-bold text-forest">Crash Hour</p>
+              <p id="pattern-crash" class="text-lg font-bold text-warning mt-1">13:00 – 14:00</p>
+              <p class="text-xs text-forest-muted mt-1">Khung giờ cần nghỉ ngơi</p>
+            </div>
+            <div class="bg-white rounded-card shadow-sm p-5">
+              <div class="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center mb-3">
+                <svg class="w-5 h-5 text-primary" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+              </div>
+              <p class="text-sm font-bold text-forest">Best Recharge</p>
+              <p id="pattern-recharge" class="text-lg font-bold text-primary mt-1">Đi bộ</p>
+              <p class="text-xs text-forest-muted mt-1">Phương pháp hiệu quả nhất</p>
+            </div>
+            <div class="bg-white rounded-card shadow-sm p-5">
+              <div class="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center mb-3">
+                <svg class="w-5 h-5 text-primary" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4-4v2"/><circle cx="9" cy="7" r="4"/></svg>
+              </div>
+              <p class="text-sm font-bold text-forest">Social Pattern</p>
+              <p id="pattern-social" class="text-lg font-bold text-primary mt-1">Balanced</p>
+              <p class="text-xs text-forest-muted mt-1">Xu hướng làm việc nhóm</p>
+            </div>
+          </div>
+
+          <!-- Energy Trend Chart -->
+          <div class="bg-white rounded-card shadow-sm p-6">
+            <h3 class="font-bold text-forest mb-4">Xu hướng Energy (7 ngày)</h3>
+            <canvas id="chart-energy-trend" height="120"></canvas>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- Check-In Modal -->
+  <div id="checkin-modal" class="fixed inset-0 z-50 hidden">
+    <div class="modal-overlay absolute inset-0" onclick="closeCheckIn()"></div>
+    <div class="absolute inset-0 flex items-center justify-center p-4">
+      <div class="bg-white rounded-card shadow-xl max-w-md w-full p-8 relative fade-in">
+        <button onclick="closeCheckIn()" class="absolute top-4 right-4 w-8 h-8 rounded-full hover:bg-mint flex items-center justify-center cursor-pointer">
+          <svg class="w-5 h-5 text-forest-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+        <h2 class="text-xl font-bold text-forest mb-2">Check-in Energy</h2>
+        <p class="text-sm text-forest-muted mb-6">Bạn đang cảm thấy thế nào?</p>
+
+        <div class="space-y-6">
+          <div>
+            <label class="block text-sm font-semibold text-forest mb-3">Mood</label>
+            <div class="flex justify-between gap-2">
+              <button onclick="selectMood(this, 'Tuyệt vời')" class="mood-btn flex-1 py-3 rounded-btn bg-mint text-center text-sm cursor-pointer font-semibold" data-mood="Tuyệt vời">
+                <span class="block text-2xl mb-1">&#x1F929;</span>Tuyệt vời
+              </button>
+              <button onclick="selectMood(this, 'Ổn')" class="mood-btn flex-1 py-3 rounded-btn bg-mint text-center text-sm cursor-pointer font-semibold" data-mood="Ổn">
+                <span class="block text-2xl mb-1">&#x1F60A;</span>Ổn
+              </button>
+              <button onclick="selectMood(this, 'Bình thường')" class="mood-btn flex-1 py-3 rounded-btn bg-mint text-center text-sm cursor-pointer font-semibold" data-mood="Bình thường">
+                <span class="block text-2xl mb-1">&#x1F610;</span>Bình thường
+              </button>
+              <button onclick="selectMood(this, 'Mệt')" class="mood-btn flex-1 py-3 rounded-btn bg-mint text-center text-sm cursor-pointer font-semibold" data-mood="Mệt">
+                <span class="block text-2xl mb-1">&#x1F629;</span>Mệt
+              </button>
+              <button onclick="selectMood(this, 'Buồn')" class="mood-btn flex-1 py-3 rounded-btn bg-mint text-center text-sm cursor-pointer font-semibold" data-mood="Buồn">
+                <span class="block text-2xl mb-1">&#x1F622;</span>Buồn
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-sm font-semibold text-forest mb-2">
+              Energy Level: <span id="checkin-energy-val" class="text-primary">70%</span>
+            </label>
+            <input type="range" id="checkin-energy-slider" min="0" max="100" value="70" class="slider-track w-full" oninput="document.getElementById('checkin-energy-val').textContent = this.value + '%'" />
+            <div class="flex justify-between text-xs text-forest-muted mt-1">
+              <span>0% — Kiệt sức</span>
+              <span>100% — Tràn đầy</span>
+            </div>
+          </div>
+
+          <button onclick="saveCheckIn()" class="w-full py-3 bg-primary text-white rounded-btn font-bold hover:bg-primary-dark transition-colors cursor-pointer">Lưu Check-in</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Task Modal -->
+  <div id="addtask-modal" class="fixed inset-0 z-50 hidden">
+    <div class="modal-overlay absolute inset-0" onclick="closeAddTask()"></div>
+    <div class="absolute inset-0 flex items-center justify-center p-4">
+      <div class="bg-white rounded-card shadow-xl max-w-lg w-full p-8 relative fade-in max-h-[90vh] overflow-y-auto">
+        <button onclick="closeAddTask()" class="absolute top-4 right-4 w-8 h-8 rounded-full hover:bg-mint flex items-center justify-center cursor-pointer">
+          <svg class="w-5 h-5 text-forest-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+        <h2 class="text-xl font-bold text-forest mb-6">Thêm Task mới</h2>
+        <div class="space-y-4">
+          <div>
+            <label class="block text-sm font-semibold text-forest mb-1.5">Tên task</label>
+            <input type="text" id="task-name-input" placeholder="VD: Viết brief cho campaign Q2" class="w-full" />
+          </div>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-semibold text-forest mb-1.5">Loại task</label>
+              <select id="task-type-input" class="w-full">
+                <option value="Creative Production">Creative Production</option>
+                <option value="Plan / Proposal">Plan / Proposal</option>
+                <option value="Briefing Creative">Briefing Creative</option>
+                <option value="Research">Research</option>
+                <option value="Meeting">Meeting</option>
+                <option value="Stakeholder report">Stakeholder report</option>
+                <option value="Community management">Community management</option>
+                <option value="UA Campaign">UA Campaign</option>
+                <option value="Admin">Admin</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-sm font-semibold text-forest mb-1.5">Energy cần</label>
+              <select id="task-energy-input" class="w-full">
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-semibold text-forest mb-1.5">Deadline</label>
+              <input type="date" id="task-deadline-input" class="w-full" />
+            </div>
+            <div>
+              <label class="block text-sm font-semibold text-forest mb-1.5">Ước tính thời gian</label>
+              <input type="text" id="task-estimate-input" placeholder="VD: 2h, 30m" class="w-full" />
+            </div>
+          </div>
+          <button onclick="saveTask()" class="w-full py-3 bg-primary text-white rounded-btn font-bold hover:bg-primary-dark transition-colors cursor-pointer mt-2">Tạo Task</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Task Complete Modal -->
+  <div id="complete-modal" class="fixed inset-0 z-50 hidden">
+    <div class="modal-overlay absolute inset-0" onclick="closeCompleteModal()"></div>
+    <div class="absolute inset-0 flex items-center justify-center p-4">
+      <div class="bg-white rounded-card shadow-xl max-w-md w-full p-8 relative fade-in">
+        <button onclick="closeCompleteModal()" class="absolute top-4 right-4 w-8 h-8 rounded-full hover:bg-mint flex items-center justify-center cursor-pointer">
+          <svg class="w-5 h-5 text-forest-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+        <h2 class="text-xl font-bold text-forest mb-2">Hoàn thành Task</h2>
+        <p id="complete-task-name" class="text-sm text-forest-muted mb-6">Task name</p>
+        <div class="space-y-5">
+          <div>
+            <label class="block text-sm font-semibold text-forest mb-2">
+              Đã tốn bao nhiêu % energy? <span id="drain-val" class="text-warning">20%</span>
+            </label>
+            <input type="range" id="drain-slider" min="0" max="50" value="20" class="slider-track w-full" oninput="document.getElementById('drain-val').textContent = this.value + '%'" />
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-forest mb-3">Mood sau task</label>
+            <div class="flex justify-between gap-2">
+              <button onclick="selectCompleteMood(this, 'Tự hào')" class="mood-btn flex-1 py-2.5 rounded-btn bg-mint text-center text-xs cursor-pointer font-semibold">
+                <span class="block text-xl mb-0.5">&#x1F60E;</span>Tự hào
+              </button>
+              <button onclick="selectCompleteMood(this, 'Ổn')" class="mood-btn flex-1 py-2.5 rounded-btn bg-mint text-center text-xs cursor-pointer font-semibold">
+                <span class="block text-xl mb-0.5">&#x1F60A;</span>Ổn
+              </button>
+              <button onclick="selectCompleteMood(this, 'Mệt')" class="mood-btn flex-1 py-2.5 rounded-btn bg-mint text-center text-xs cursor-pointer font-semibold">
+                <span class="block text-xl mb-0.5">&#x1F629;</span>Mệt
+              </button>
+              <button onclick="selectCompleteMood(this, 'Chưa tốt')" class="mood-btn flex-1 py-2.5 rounded-btn bg-mint text-center text-xs cursor-pointer font-semibold">
+                <span class="block text-xl mb-0.5">&#x1F615;</span>Chưa tốt
+              </button>
+              <button onclick="selectCompleteMood(this, 'Buồn')" class="mood-btn flex-1 py-2.5 rounded-btn bg-mint text-center text-xs cursor-pointer font-semibold">
+                <span class="block text-xl mb-0.5">&#x1F622;</span>Buồn
+              </button>
+            </div>
+          </div>
+          <button onclick="saveCompleteTask()" class="w-full py-3 bg-primary text-white rounded-btn font-bold hover:bg-primary-dark transition-colors cursor-pointer">Lưu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== JAVASCRIPT ==================== -->
+  <script>
+    // ========== STATE MANAGEMENT ==========
+    const defaultState = {
+      onboarded: false,
+      profile: { name: '', workStart: '09:00', workEnd: '18:00', lunchStart: '12:00', lunchEnd: '13:00', personality: 50, role: '', workTasks: [], lowEnergyTime: '', rechargeActivities: [], musicGenres: [], channels: [], telegram: '', morningTime: '08:50', eveningTime: '17:10' },
+      todayEnergy: 70,
+      todayMood: '',
+      checkedInToday: false,
+      tasks: [],
+      dailyLogs: {},
+      activeTaskId: null,
+      timerInterval: null,
+    };
+
+    let state = loadState();
+    let selectedMood = '';
+    let completeMood = '';
+    let completeTaskId = null;
+    let miniCalMonth = new Date().getMonth();
+    let miniCalYear = new Date().getFullYear();
+    let fullCalMonth = new Date().getMonth();
+    let fullCalYear = new Date().getFullYear();
+    let chartInstances = {};
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem('wenergy_state');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          return { ...defaultState, ...parsed, timerInterval: null };
+        }
+      } catch (e) { console.error('Failed to load state', e); }
+      return { ...defaultState };
+    }
+
+    function saveState() {
+      const toSave = { ...state, timerInterval: null };
+      localStorage.setItem('wenergy_state', JSON.stringify(toSave));
+    }
+
+    function todayKey() {
+      return new Date().toISOString().split('T')[0];
+    }
+
+    // ========== INITIALIZATION ==========
+    function init() {
+      if (!state.onboarded) {
+        document.getElementById('onboarding-screen').style.display = 'flex';
+        document.getElementById('app-screen').style.display = 'none';
+      } else {
+        document.getElementById('onboarding-screen').style.display = 'none';
+        document.getElementById('app-screen').style.display = 'flex';
+        initApp();
+      }
+    }
+
+    function initApp() {
+      updateHeader();
+      updateEnergyDisplay();
+      updateGreeting();
+      renderMiniCalendar();
+      renderDashboardTimeline();
+      renderTaskList();
+      renderRechargeSuggestions();
+      renderMusicSuggestions();
+      renderFullCalendar();
+      renderInsights();
+      resumeActiveTimer();
+      updateDailyQuote();
+    }
+
+    // ========== ONBOARDING ==========
+    let currentStep = 1;
+
+    function nextStep() {
+      if (currentStep === 4) {
+        finishOnboarding();
+        return;
+      }
+      document.getElementById(`step-${currentStep}`).classList.remove('active');
+      currentStep++;
+      document.getElementById(`step-${currentStep}`).classList.add('active');
+      updateStepUI();
+    }
+
+    function prevStep() {
+      if (currentStep === 1) return;
+      document.getElementById(`step-${currentStep}`).classList.remove('active');
+      currentStep--;
+      document.getElementById(`step-${currentStep}`).classList.add('active');
+      updateStepUI();
+    }
+
+    function updateStepUI() {
+      document.getElementById('onboarding-progress').textContent = `Bước ${currentStep} / 4`;
+      document.getElementById('progress-bar').style.width = `${currentStep * 25}%`;
+      document.getElementById('btn-prev').style.visibility = currentStep === 1 ? 'hidden' : 'visible';
+      document.getElementById('btn-next').textContent = currentStep === 4 ? 'Hoàn tất' : 'Tiếp tục';
+    }
+
+    function finishOnboarding() {
+      state.profile.name = document.getElementById('ob-name').value || 'Bạn';
+      state.profile.workStart = document.getElementById('ob-work-start').value;
+      state.profile.workEnd = document.getElementById('ob-work-end').value;
+      state.profile.lunchStart = document.getElementById('ob-lunch-start').value;
+      state.profile.lunchEnd = document.getElementById('ob-lunch-end').value;
+      state.profile.personality = parseInt(document.getElementById('ob-personality').value);
+      state.profile.role = document.getElementById('ob-role').value;
+      state.profile.lowEnergyTime = document.getElementById('ob-low-energy-time').value;
+      state.profile.telegram = document.getElementById('ob-telegram').value;
+      state.profile.morningTime = document.getElementById('ob-morning-time').value;
+      state.profile.eveningTime = document.getElementById('ob-evening-time').value;
+
+      state.profile.workTasks = getCheckedValues('work-tasks-grid');
+      const otherWork = document.getElementById('ob-work-other').value.trim();
+      if (otherWork) state.profile.workTasks.push(otherWork);
+
+      state.profile.rechargeActivities = getCheckedValues('recharge-grid');
+      state.profile.musicGenres = getCheckedValues('music-grid');
+      state.profile.channels = getCheckedValues('channel-grid');
+
+      state.onboarded = true;
+      saveState();
+
+      document.getElementById('onboarding-screen').style.display = 'none';
+      document.getElementById('app-screen').style.display = 'flex';
+      initApp();
+    }
+
+    function getCheckedValues(containerId) {
+      const checkboxes = document.querySelectorAll(`#${containerId} input[type="checkbox"]:checked`);
+      return Array.from(checkboxes).map(cb => cb.value);
+    }
+
+    // ========== NAVIGATION ==========
+    function showPage(page) {
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.getElementById(`page-${page}`).classList.add('active');
+      document.querySelectorAll('.nav-item').forEach(n => {
+        n.classList.remove('active');
+        n.classList.add('text-forest-muted');
+      });
+      const activeNav = document.querySelector(`.nav-item[data-page="${page}"]`);
+      if (activeNav) {
+        activeNav.classList.add('active');
+        activeNav.classList.remove('text-forest-muted');
+      }
+
+      const titles = { dashboard: 'Dashboard', tasks: 'Tasks', calendar: 'Lịch', insights: 'Insights' };
+      document.getElementById('page-title').textContent = titles[page] || 'Dashboard';
+
+      if (page === 'calendar') renderFullCalendar();
+      if (page === 'insights') renderInsights();
+      if (page === 'tasks') renderTaskList();
+      if (page === 'dashboard') { renderDashboardTimeline(); renderMiniCalendar(); }
+    }
+
+    // ========== HEADER ==========
+    function updateHeader() {
+      const now = new Date();
+      const days = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+      const months = ['tháng 1', 'tháng 2', 'tháng 3', 'tháng 4', 'tháng 5', 'tháng 6', 'tháng 7', 'tháng 8', 'tháng 9', 'tháng 10', 'tháng 11', 'tháng 12'];
+      document.getElementById('header-date').textContent = `${days[now.getDay()]}, ${String(now.getDate()).padStart(2, '0')} ${months[now.getMonth()]} ${now.getFullYear()}`;
+      document.getElementById('sidebar-user-name').textContent = state.profile.name || 'User';
+      const initial = (state.profile.name || 'W').charAt(0).toUpperCase();
+      document.getElementById('header-avatar').textContent = initial;
+    }
+
+    // ========== ENERGY DISPLAY ==========
+    function updateEnergyDisplay() {
+      const e = state.todayEnergy;
+      const mainRing = document.getElementById('main-energy-ring');
+      const sideRing = document.getElementById('sidebar-energy-ring');
+      const circumMain = 2 * Math.PI * 52;
+      const circumSide = 2 * Math.PI * 15;
+
+      mainRing.setAttribute('stroke-dashoffset', circumMain - (circumMain * e / 100));
+      sideRing.setAttribute('stroke-dashoffset', circumSide - (circumSide * e / 100));
+
+      document.getElementById('main-energy-percent').textContent = e + '%';
+      document.getElementById('sidebar-energy-text').textContent = e + '%';
+
+      // Color based on energy
+      const color = e < 30 ? '#E8935A' : e < 50 ? '#E8935A' : '#4CAF82';
+      mainRing.setAttribute('stroke', color);
+      sideRing.setAttribute('stroke', color);
+
+      // Alert
+      const alert = document.getElementById('energy-alert');
+      if (e < 40) {
+        alert.classList.remove('hidden');
+      } else {
+        alert.classList.add('hidden');
+      }
+
+      // Task page energy bar
+      const taskBar = document.getElementById('task-energy-bar');
+      const taskText = document.getElementById('task-energy-text');
+      if (taskBar) {
+        taskBar.style.width = e + '%';
+        taskBar.className = `h-3 rounded-full transition-all duration-500 ${e < 40 ? 'bg-warning' : 'bg-primary'}`;
+      }
+      if (taskText) taskText.textContent = e + '%';
+    }
+
+    function updateGreeting() {
+      const hour = new Date().getHours();
+      const name = state.profile.name || 'bạn';
+      let greeting = 'Chào buổi sáng';
+      if (hour >= 12 && hour < 18) greeting = 'Chào buổi chiều';
+      if (hour >= 18) greeting = 'Chào buổi tối';
+
+      document.getElementById('greeting-text').textContent = `${greeting}, ${name}!`;
+
+      const e = state.todayEnergy;
+      let sub = 'Hôm nay bạn đang ở mức năng lượng tốt.';
+      if (e >= 80) sub = 'Tuyệt vời! Năng lượng tràn đầy hôm nay!';
+      else if (e >= 60) sub = 'Mức năng lượng ổn. Hãy tập trung vào việc quan trọng!';
+      else if (e >= 40) sub = 'Năng lượng hơi thấp. Cân nhắc nghỉ ngơi nhé.';
+      else sub = 'Năng lượng thấp. Hãy recharge trước khi tiếp tục!';
+      document.getElementById('greeting-sub').textContent = sub;
+
+      document.getElementById('current-mood').textContent = state.todayMood || 'Chưa check-in';
+    }
+
+    // ========== CHECK-IN ==========
+    function openCheckIn() {
+      document.getElementById('checkin-modal').classList.remove('hidden');
+      document.getElementById('checkin-energy-slider').value = state.todayEnergy;
+      document.getElementById('checkin-energy-val').textContent = state.todayEnergy + '%';
+      selectedMood = '';
+      document.querySelectorAll('#checkin-modal .mood-btn').forEach(b => b.classList.remove('selected', 'bg-primary/20', 'ring-2', 'ring-primary'));
+    }
+
+    function closeCheckIn() {
+      document.getElementById('checkin-modal').classList.add('hidden');
+    }
+
+    function selectMood(btn, mood) {
+      selectedMood = mood;
+      document.querySelectorAll('#checkin-modal .mood-btn').forEach(b => {
+        b.classList.remove('selected', 'ring-2', 'ring-primary', 'bg-primary/20');
+        b.style.background = '';
+      });
+      btn.classList.add('selected', 'ring-2', 'ring-primary');
+      btn.style.background = 'rgba(76,175,130,0.15)';
+    }
+
+    function saveCheckIn() {
+      state.todayEnergy = parseInt(document.getElementById('checkin-energy-slider').value);
+      state.todayMood = selectedMood || 'Ổn';
+      state.checkedInToday = true;
+
+      const key = todayKey();
+      if (!state.dailyLogs[key]) state.dailyLogs[key] = { energy: [], mood: [], tasks: [], recharges: [] };
+      state.dailyLogs[key].energy.push({ time: new Date().toTimeString().slice(0, 5), value: state.todayEnergy });
+      state.dailyLogs[key].mood.push({ time: new Date().toTimeString().slice(0, 5), value: state.todayMood });
+
+      saveState();
+      closeCheckIn();
+      updateEnergyDisplay();
+      updateGreeting();
+      renderRechargeSuggestions();
+    }
+
+    // ========== TASKS ==========
+    function openAddTask() {
+      document.getElementById('addtask-modal').classList.remove('hidden');
+      document.getElementById('task-name-input').value = '';
+      document.getElementById('task-deadline-input').value = todayKey();
+      document.getElementById('task-estimate-input').value = '';
+    }
+
+    function closeAddTask() {
+      document.getElementById('addtask-modal').classList.add('hidden');
+    }
+
+    function saveTask() {
+      const name = document.getElementById('task-name-input').value.trim();
+      if (!name) return;
+
+      const task = {
+        id: Date.now().toString(),
+        name,
+        type: document.getElementById('task-type-input').value,
+        energy: document.getElementById('task-energy-input').value,
+        deadline: document.getElementById('task-deadline-input').value,
+        estimate: document.getElementById('task-estimate-input').value,
+        status: 'pending',
+        startTime: null,
+        endTime: null,
+        actualTime: 0,
+        drain: 0,
+        mood: '',
+        createdAt: todayKey(),
+      };
+
+      // Check if deadline is today or tomorrow -> mark urgent
+      const deadlineDate = new Date(task.deadline);
+      const today = new Date(); today.setHours(0,0,0,0);
+      const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1);
+      if (deadlineDate <= tomorrow) task.urgent = true;
+
+      state.tasks.push(task);
+      saveState();
+      closeAddTask();
+      renderTaskList();
+      renderDashboardTimeline();
+    }
+
+    function startTask(taskId) {
+      if (state.activeTaskId) {
+        alert('Hãy kết thúc task đang thực hiện trước!');
+        return;
+      }
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+
+      task.status = 'in_progress';
+      task.startTime = Date.now();
+      state.activeTaskId = taskId;
+      saveState();
+
+      startTimer(task);
+      renderTaskList();
+    }
+
+    function startTimer(task) {
+      const timerCard = document.getElementById('active-timer-card');
+      timerCard.classList.remove('hidden');
+      document.getElementById('timer-task-name').textContent = task.name;
+
+      if (state.timerInterval) clearInterval(state.timerInterval);
+      state.timerInterval = setInterval(() => {
+        const elapsed = Math.floor((Date.now() - task.startTime) / 1000);
+        const h = String(Math.floor(elapsed / 3600)).padStart(2, '0');
+        const m = String(Math.floor((elapsed % 3600) / 60)).padStart(2, '0');
+        const s = String(elapsed % 60).padStart(2, '0');
+        document.getElementById('timer-display').textContent = `${h}:${m}:${s}`;
+      }, 1000);
+    }
+
+    function resumeActiveTimer() {
+      if (!state.activeTaskId) return;
+      const task = state.tasks.find(t => t.id === state.activeTaskId);
+      if (task && task.status === 'in_progress') {
+        startTimer(task);
+      }
+    }
+
+    function stopTask() {
+      if (!state.activeTaskId) return;
+      const task = state.tasks.find(t => t.id === state.activeTaskId);
+      if (!task) return;
+
+      if (state.timerInterval) clearInterval(state.timerInterval);
+      document.getElementById('active-timer-card').classList.add('hidden');
+
+      task.endTime = Date.now();
+      task.actualTime = Math.floor((task.endTime - task.startTime) / 1000);
+
+      completeTaskId = state.activeTaskId;
+      state.activeTaskId = null;
+      document.getElementById('complete-task-name').textContent = task.name;
+      document.getElementById('complete-modal').classList.remove('hidden');
+      completeMood = '';
+      document.querySelectorAll('#complete-modal .mood-btn').forEach(b => { b.classList.remove('selected', 'ring-2', 'ring-primary'); b.style.background = ''; });
+    }
+
+    function selectCompleteMood(btn, mood) {
+      completeMood = mood;
+      document.querySelectorAll('#complete-modal .mood-btn').forEach(b => { b.classList.remove('selected', 'ring-2', 'ring-primary'); b.style.background = ''; });
+      btn.classList.add('selected', 'ring-2', 'ring-primary');
+      btn.style.background = 'rgba(76,175,130,0.15)';
+    }
+
+    function closeCompleteModal() {
+      document.getElementById('complete-modal').classList.add('hidden');
+    }
+
+    function saveCompleteTask() {
+      const task = state.tasks.find(t => t.id === completeTaskId);
+      if (!task) return;
+
+      task.status = 'done';
+      task.drain = parseInt(document.getElementById('drain-slider').value);
+      task.mood = completeMood || 'Ổn';
+
+      state.todayEnergy = Math.max(0, state.todayEnergy - task.drain);
+
+      const key = todayKey();
+      if (!state.dailyLogs[key]) state.dailyLogs[key] = { energy: [], mood: [], tasks: [], recharges: [] };
+      state.dailyLogs[key].tasks.push({ id: task.id, name: task.name, type: task.type, drain: task.drain, mood: task.mood, actualTime: task.actualTime });
+
+      saveState();
+      closeCompleteModal();
+      updateEnergyDisplay();
+      updateGreeting();
+      renderTaskList();
+      renderDashboardTimeline();
+      renderRechargeSuggestions();
+    }
+
+    function deleteTask(taskId) {
+      state.tasks = state.tasks.filter(t => t.id !== taskId);
+      saveState();
+      renderTaskList();
+      renderDashboardTimeline();
+    }
+
+    let currentFilter = 'all';
+    function filterTasks(filter) {
+      currentFilter = filter;
+      document.querySelectorAll('.task-filter').forEach(b => {
+        b.classList.remove('bg-primary', 'text-white');
+        b.classList.add('bg-white', 'text-forest-muted');
+      });
+      const active = document.querySelector(`.task-filter[data-filter="${filter}"]`);
+      if (active) {
+        active.classList.add('bg-primary', 'text-white');
+        active.classList.remove('bg-white', 'text-forest-muted');
+      }
+      renderTaskList();
+    }
+
+    function renderTaskList() {
+      const container = document.getElementById('task-list');
+      const empty = document.getElementById('tasks-empty');
+      const today = todayKey();
+      let tasks = state.tasks.filter(t => t.createdAt === today || t.deadline === today || t.status === 'in_progress');
+
+      if (currentFilter !== 'all') {
+        tasks = tasks.filter(t => t.energy === currentFilter);
+      }
+
+      // Sort: urgent first, then by energy match
+      tasks.sort((a, b) => {
+        if (a.status === 'in_progress') return -1;
+        if (b.status === 'in_progress') return 1;
+        if (a.urgent && !b.urgent) return -1;
+        if (!a.urgent && b.urgent) return 1;
+        if (a.status === 'done' && b.status !== 'done') return 1;
+        if (a.status !== 'done' && b.status === 'done') return -1;
+        return 0;
+      });
+
+      if (tasks.length === 0) {
+        container.innerHTML = '';
+        empty.style.display = 'block';
+        return;
+      }
+
+      empty.style.display = 'none';
+      container.innerHTML = tasks.map(task => {
+        const energyColors = { high: 'bg-red-100 text-red-700', medium: 'bg-yellow-100 text-yellow-700', low: 'bg-green-100 text-green-700' };
+        const energyLabels = { high: 'High', medium: 'Medium', low: 'Low' };
+        const isDone = task.status === 'done';
+        const isActive = task.status === 'in_progress';
+        const timeStr = task.actualTime ? formatDuration(task.actualTime) : task.estimate || '--';
+
+        return `
+          <div class="task-card bg-white rounded-card shadow-sm p-5 ${isDone ? 'opacity-60' : ''} ${isActive ? 'ring-2 ring-primary' : ''}">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-3 flex-1">
+                <div class="w-3 h-3 rounded-full flex-shrink-0 ${isDone ? 'bg-success' : isActive ? 'bg-primary animate-pulse' : 'bg-forest-muted/30'}"></div>
+                <div class="flex-1">
+                  <p class="font-semibold text-forest ${isDone ? 'line-through' : ''}">${task.name}</p>
+                  <div class="flex items-center gap-2 mt-1">
+                    <span class="text-xs px-2 py-0.5 rounded-full ${energyColors[task.energy]}">${energyLabels[task.energy]}</span>
+                    <span class="text-xs text-forest-muted">${task.type}</span>
+                    ${task.urgent ? '<span class="text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-600 font-semibold">URGENT</span>' : ''}
+                    <span class="text-xs text-forest-muted">${timeStr}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                ${!isDone && !isActive ? `<button onclick="startTask('${task.id}')" class="px-4 py-2 bg-primary text-white rounded-btn text-sm font-semibold hover:bg-primary-dark transition-colors cursor-pointer flex items-center gap-1.5">
+                  <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> Bắt đầu
+                </button>` : ''}
+                ${isDone ? `<span class="text-xs text-forest-muted">-${task.drain}% energy</span>` : ''}
+                ${!isActive ? `<button onclick="deleteTask('${task.id}')" class="w-8 h-8 rounded-full hover:bg-red-50 flex items-center justify-center cursor-pointer" title="Xóa">
+                  <svg class="w-4 h-4 text-forest-muted hover:text-red-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                </button>` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function formatDuration(seconds) {
+      const h = Math.floor(seconds / 3600);
+      const m = Math.floor((seconds % 3600) / 60);
+      if (h > 0) return `${h}h ${m}m`;
+      return `${m}m`;
+    }
+
+    // ========== DASHBOARD TIMELINE ==========
+    function renderDashboardTimeline() {
+      const container = document.getElementById('dashboard-timeline');
+      const empty = document.getElementById('dashboard-empty');
+      const today = todayKey();
+      const todayTasks = state.tasks.filter(t => t.createdAt === today || t.deadline === today);
+
+      if (todayTasks.length === 0) {
+        container.innerHTML = '';
+        empty.style.display = 'block';
+        return;
+      }
+      empty.style.display = 'none';
+
+      container.innerHTML = todayTasks.map(task => {
+        const statusIcons = {
+          pending: '<div class="w-3 h-3 rounded-full bg-forest-muted/30 flex-shrink-0"></div>',
+          in_progress: '<div class="w-3 h-3 rounded-full bg-primary animate-pulse flex-shrink-0"></div>',
+          done: '<svg class="w-4 h-4 text-success flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>',
+        };
+        return `
+          <div class="flex items-center gap-3 p-3 rounded-btn hover:bg-mint/50 transition-colors">
+            ${statusIcons[task.status]}
+            <span class="text-sm font-semibold text-forest flex-1 ${task.status === 'done' ? 'line-through opacity-60' : ''}">${task.name}</span>
+            <span class="text-xs text-forest-muted">${task.type}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ========== MINI CALENDAR ==========
+    function renderMiniCalendar() {
+      const container = document.getElementById('mini-calendar');
+      const months = ['Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6', 'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'];
+      document.getElementById('cal-month-title').textContent = `${months[miniCalMonth]} ${miniCalYear}`;
+
+      const firstDay = new Date(miniCalYear, miniCalMonth, 1);
+      const lastDay = new Date(miniCalYear, miniCalMonth + 1, 0);
+      let startDay = firstDay.getDay() - 1;
+      if (startDay < 0) startDay = 6;
+
+      const dayHeaders = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+      let html = dayHeaders.map(d => `<div class="text-xs font-semibold text-forest-muted py-1">${d}</div>`).join('');
+
+      for (let i = 0; i < startDay; i++) {
+        html += '<div></div>';
+      }
+
+      const todayStr = todayKey();
+      for (let d = 1; d <= lastDay.getDate(); d++) {
+        const dateStr = `${miniCalYear}-${String(miniCalMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const isToday = dateStr === todayStr;
+        const log = state.dailyLogs[dateStr];
+        let dotColor = '';
+        if (log && log.energy.length > 0) {
+          const avg = log.energy.reduce((s, e) => s + e.value, 0) / log.energy.length;
+          if (avg >= 70) dotColor = 'bg-primary';
+          else if (avg >= 40) dotColor = 'bg-primary/50';
+          else dotColor = 'bg-warning';
+        }
+
+        html += `
+          <div class="calendar-day flex flex-col items-center py-1 rounded cursor-pointer ${isToday ? 'bg-primary text-white font-bold' : ''}" onclick="showPage('calendar'); selectCalendarDay('${dateStr}')">
+            <span class="text-xs">${d}</span>
+            ${dotColor ? `<div class="w-1.5 h-1.5 rounded-full ${dotColor} mt-0.5"></div>` : ''}
+          </div>
+        `;
+      }
+
+      container.innerHTML = html;
+    }
+
+    function calPrev() { miniCalMonth--; if (miniCalMonth < 0) { miniCalMonth = 11; miniCalYear--; } renderMiniCalendar(); }
+    function calNext() { miniCalMonth++; if (miniCalMonth > 11) { miniCalMonth = 0; miniCalYear++; } renderMiniCalendar(); }
+
+    // ========== FULL CALENDAR ==========
+    function renderFullCalendar() {
+      const months = ['Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6', 'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'];
+      document.getElementById('full-cal-title').textContent = `${months[fullCalMonth]} ${fullCalYear}`;
+
+      const firstDay = new Date(fullCalYear, fullCalMonth, 1);
+      const lastDay = new Date(fullCalYear, fullCalMonth + 1, 0);
+      let startDay = firstDay.getDay() - 1;
+      if (startDay < 0) startDay = 6;
+
+      const todayStr = todayKey();
+      let html = '';
+
+      for (let i = 0; i < startDay; i++) {
+        html += '<div class="bg-white p-3 min-h-[80px]"></div>';
+      }
+
+      for (let d = 1; d <= lastDay.getDate(); d++) {
+        const dateStr = `${fullCalYear}-${String(fullCalMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const isToday = dateStr === todayStr;
+        const log = state.dailyLogs[dateStr];
+        const dayTasks = state.tasks.filter(t => t.createdAt === dateStr || t.deadline === dateStr);
+        const doneTasks = dayTasks.filter(t => t.status === 'done').length;
+
+        let dotColor = '';
+        if (log && log.energy.length > 0) {
+          const avg = log.energy.reduce((s, e) => s + e.value, 0) / log.energy.length;
+          if (avg >= 70) dotColor = 'bg-primary';
+          else if (avg >= 40) dotColor = 'bg-primary/50';
+          else dotColor = 'bg-warning';
+        }
+
+        html += `
+          <div class="bg-white p-3 min-h-[80px] cursor-pointer hover:bg-mint/30 transition-colors ${isToday ? 'ring-2 ring-primary ring-inset' : ''}" onclick="selectCalendarDay('${dateStr}')">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-sm font-semibold ${isToday ? 'text-primary' : 'text-forest'}">${d}</span>
+              ${dotColor ? `<div class="w-2.5 h-2.5 rounded-full ${dotColor}"></div>` : ''}
+            </div>
+            ${doneTasks > 0 ? `<p class="text-xs text-forest-muted">${doneTasks} task done</p>` : ''}
+          </div>
+        `;
+      }
+
+      document.getElementById('full-calendar-grid').innerHTML = html;
+    }
+
+    function fullCalPrev() { fullCalMonth--; if (fullCalMonth < 0) { fullCalMonth = 11; fullCalYear--; } renderFullCalendar(); }
+    function fullCalNext() { fullCalMonth++; if (fullCalMonth > 11) { fullCalMonth = 0; fullCalYear++; } renderFullCalendar(); }
+    function fullCalToday() { const now = new Date(); fullCalMonth = now.getMonth(); fullCalYear = now.getFullYear(); renderFullCalendar(); }
+
+    function selectCalendarDay(dateStr) {
+      const panel = document.getElementById('day-detail-content');
+      const log = state.dailyLogs[dateStr] || { energy: [], mood: [], tasks: [], recharges: [] };
+      const dayTasks = state.tasks.filter(t => t.createdAt === dateStr || t.deadline === dateStr);
+
+      const date = new Date(dateStr + 'T00:00:00');
+      const days = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+
+      let energyStr = '--';
+      if (log.energy.length > 0) {
+        energyStr = log.energy[0].value + '%';
+      }
+      let moodStr = '--';
+      if (log.mood.length > 0) {
+        moodStr = log.mood[0].value;
+      }
+
+      panel.innerHTML = `
+        <h3 class="font-bold text-forest mb-1">${days[date.getDay()]}, ${date.getDate()}/${date.getMonth() + 1}</h3>
+        <div class="grid grid-cols-2 gap-3 mt-4">
+          <div class="bg-mint rounded-btn p-3">
+            <p class="text-xs text-forest-muted">Energy đầu ngày</p>
+            <p class="text-lg font-bold text-primary">${energyStr}</p>
+          </div>
+          <div class="bg-mint rounded-btn p-3">
+            <p class="text-xs text-forest-muted">Mood</p>
+            <p class="text-lg font-bold text-forest">${moodStr}</p>
+          </div>
+        </div>
+        <div class="mt-5">
+          <h4 class="text-sm font-bold text-forest mb-2">Tasks (${dayTasks.length})</h4>
+          ${dayTasks.length === 0 ? '<p class="text-sm text-forest-muted">Không có task</p>' : dayTasks.map(t => `
+            <div class="flex items-center gap-2 py-2 border-b border-mint last:border-0">
+              <div class="w-2 h-2 rounded-full ${t.status === 'done' ? 'bg-success' : 'bg-forest-muted/30'}"></div>
+              <span class="text-sm flex-1 ${t.status === 'done' ? 'line-through text-forest-muted' : 'text-forest'}">${t.name}</span>
+              ${t.drain ? `<span class="text-xs text-warning">-${t.drain}%</span>` : ''}
+            </div>
+          `).join('')}
+        </div>
+        ${log.recharges.length > 0 ? `
+        <div class="mt-5">
+          <h4 class="text-sm font-bold text-forest mb-2">Recharges</h4>
+          ${log.recharges.map(r => `<span class="inline-block text-xs bg-primary/10 text-primary px-2 py-1 rounded-full mr-1 mb-1">${r}</span>`).join('')}
+        </div>` : ''}
+      `;
+    }
+
+    // ========== RECHARGE SUGGESTIONS ==========
+    function renderRechargeSuggestions() {
+      const activities = state.profile.rechargeActivities.length > 0 ? state.profile.rechargeActivities : ['Đi bộ', 'Trà/Cà phê', 'Nghe nhạc'];
+      const e = state.todayEnergy;
+
+      let suggestions = [];
+      if (e < 30) {
+        suggestions = ['Dừng hẳn 15 phút', ...activities.slice(0, 2)];
+      } else if (e < 50) {
+        suggestions = activities.slice(0, 3);
+      } else {
+        suggestions = activities.slice(0, 2);
+      }
+
+      const icons = {
+        'Đi bộ': '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 4v4m-1 8l-2 5m4-5l2 5M9.5 8a.5.5 0 11-1 0 .5.5 0 011 0z"/><path d="M7 16l1-4 4-1 2 3"/></svg>',
+        'Trà/Cà phê': '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 8h1a4 4 0 010 8h-1M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8z"/></svg>',
+        'Nghe nhạc': '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+        'Ngủ trưa': '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z"/></svg>',
+      };
+      const defaultIcon = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>';
+
+      const containers = ['recharge-suggestions', 'task-recharge-suggestions'];
+      containers.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.innerHTML = suggestions.map(s => `
+          <button onclick="doRecharge('${s}')" class="w-full flex items-center gap-3 p-2.5 rounded-btn hover:bg-mint transition-colors cursor-pointer text-left">
+            <div class="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center text-primary">
+              ${icons[s] || defaultIcon}
+            </div>
+            <span class="text-sm font-semibold text-forest">${s}</span>
+          </button>
+        `).join('');
+      });
+    }
+
+    function doRecharge(activity) {
+      state.todayEnergy = Math.min(100, state.todayEnergy + 10);
+      const key = todayKey();
+      if (!state.dailyLogs[key]) state.dailyLogs[key] = { energy: [], mood: [], tasks: [], recharges: [] };
+      state.dailyLogs[key].recharges.push(activity);
+      state.dailyLogs[key].energy.push({ time: new Date().toTimeString().slice(0, 5), value: state.todayEnergy });
+      saveState();
+      updateEnergyDisplay();
+      updateGreeting();
+    }
+
+    // ========== MUSIC SUGGESTIONS ==========
+    function renderMusicSuggestions() {
+      const genres = state.profile.musicGenres.length > 0 ? state.profile.musicGenres : ['Lo-fi', 'Chill'];
+      const container = document.getElementById('music-suggestions');
+      container.innerHTML = genres.slice(0, 3).map(g => `
+        <div class="flex items-center gap-3 p-2.5 rounded-btn hover:bg-mint transition-colors cursor-pointer">
+          <div class="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center text-primary">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          </div>
+          <span class="text-sm font-semibold text-forest">${g}</span>
+        </div>
+      `).join('');
+    }
+
+    // ========== DAILY QUOTE ==========
+    function updateDailyQuote() {
+      const quotes = [
+        { text: 'Năng lượng của bạn là tài sản quý nhất. Hãy đầu tư nó thông minh.', author: 'Wenergy' },
+        { text: 'Không phải làm nhiều hơn, mà là làm đúng lúc.', author: 'Wenergy' },
+        { text: 'Mỗi giờ nghỉ ngơi đúng cách là đầu tư cho một giờ làm việc hiệu quả.', author: 'Wenergy' },
+        { text: 'Biết khi nào dừng lại cũng là một kỹ năng quan trọng.', author: 'Wenergy' },
+        { text: 'Chăm sóc năng lượng hôm nay, tạo động lực cho ngày mai.', author: 'Wenergy' },
+      ];
+      const idx = new Date().getDate() % quotes.length;
+      document.getElementById('daily-quote').textContent = `"${quotes[idx].text}"`;
+      document.getElementById('daily-quote-author').textContent = `— ${quotes[idx].author}`;
+    }
+
+    // ========== INSIGHTS ==========
+    function renderInsights() {
+      renderHeatmap();
+      renderProductivityChart();
+      renderEnergyTrendChart();
+      updateInsightCards();
+    }
+
+    function renderHeatmap() {
+      const days = ['T2', 'T3', 'T4', 'T5', 'T6'];
+      const hours = [9, 10, 11, 12, 13, 14, 15, 16, 17];
+      const body = document.getElementById('heatmap-body');
+
+      // Generate sample or real data
+      const now = new Date();
+      const startOfWeek = new Date(now);
+      startOfWeek.setDate(now.getDate() - now.getDay() + 1);
+
+      body.innerHTML = days.map((day, di) => {
+        const date = new Date(startOfWeek);
+        date.setDate(startOfWeek.getDate() + di);
+        const dateStr = date.toISOString().split('T')[0];
+        const log = state.dailyLogs[dateStr];
+
+        return `<tr>
+          <td class="text-xs font-semibold text-forest-muted p-1">${day}</td>
+          ${hours.map((h, hi) => {
+            let value = 50 + Math.round(Math.sin((di + hi) * 0.7) * 30);
+            if (log && log.energy.length > 0) {
+              const hourEntries = log.energy.filter(e => parseInt(e.time.split(':')[0]) === h);
+              if (hourEntries.length > 0) value = hourEntries[hourEntries.length - 1].value;
+            }
+            let bgColor;
+            if (value >= 80) bgColor = 'bg-primary';
+            else if (value >= 65) bgColor = 'bg-primary/70';
+            else if (value >= 50) bgColor = 'bg-primary/40';
+            else if (value >= 35) bgColor = 'bg-warning/60';
+            else bgColor = 'bg-warning/30';
+            return `<td class="p-1"><div class="heatmap-cell ${bgColor} flex items-center justify-center text-xs font-semibold text-white/80" title="${day} ${h}:00 — ${value}%">${value}</div></td>`;
+          }).join('')}
+        </tr>`;
+      }).join('');
+    }
+
+    function renderProductivityChart() {
+      const ctx = document.getElementById('chart-productivity');
+      if (!ctx) return;
+
+      if (chartInstances.productivity) chartInstances.productivity.destroy();
+
+      const taskTypes = ['Creative', 'Plan', 'Research', 'Meeting', 'Report', 'Admin'];
+      const doneTasks = state.tasks.filter(t => t.status === 'done');
+
+      const data = taskTypes.map(type => {
+        const matching = doneTasks.filter(t => t.type.toLowerCase().includes(type.toLowerCase()));
+        return matching.length;
+      });
+
+      // Use sample data if no tasks
+      const displayData = data.some(d => d > 0) ? data : [4, 3, 2, 5, 1, 3];
+
+      chartInstances.productivity = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: taskTypes,
+          datasets: [{
+            data: displayData,
+            backgroundColor: ['#4CAF82', '#2E9E63', '#6BCB9B', '#E8935A', '#87CEAB', '#B8D5C4'],
+            borderRadius: 8,
+            barThickness: 32,
+          }],
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, grid: { color: '#EAF5EE' }, ticks: { font: { family: 'Nunito' } } },
+            x: { grid: { display: false }, ticks: { font: { family: 'Nunito', size: 11 } } },
+          },
+        },
+      });
+    }
+
+    function renderEnergyTrendChart() {
+      const ctx = document.getElementById('chart-energy-trend');
+      if (!ctx) return;
+
+      if (chartInstances.trend) chartInstances.trend.destroy();
+
+      const labels = [];
+      const data = [];
+      const now = new Date();
+
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(now);
+        d.setDate(d.getDate() - i);
+        const dateStr = d.toISOString().split('T')[0];
+        const days = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+        labels.push(days[d.getDay()]);
+
+        const log = state.dailyLogs[dateStr];
+        if (log && log.energy.length > 0) {
+          data.push(Math.round(log.energy.reduce((s, e) => s + e.value, 0) / log.energy.length));
+        } else {
+          data.push(50 + Math.round(Math.random() * 30));
+        }
+      }
+
+      chartInstances.trend = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            data,
+            borderColor: '#4CAF82',
+            backgroundColor: 'rgba(76, 175, 130, 0.1)',
+            fill: true,
+            tension: 0.4,
+            pointBackgroundColor: '#2E9E63',
+            pointRadius: 5,
+            pointHoverRadius: 7,
+            borderWidth: 3,
+          }],
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { min: 0, max: 100, grid: { color: '#EAF5EE' }, ticks: { callback: v => v + '%', font: { family: 'Nunito' } } },
+            x: { grid: { display: false }, ticks: { font: { family: 'Nunito' } } },
+          },
+        },
+      });
+    }
+
+    function updateInsightCards() {
+      const doneTasks = state.tasks.filter(t => t.status === 'done');
+      const logs = Object.values(state.dailyLogs);
+
+      let avgEnergy = 68;
+      if (logs.length > 0) {
+        const allEnergy = logs.flatMap(l => l.energy.map(e => e.value));
+        if (allEnergy.length > 0) avgEnergy = Math.round(allEnergy.reduce((s, v) => s + v, 0) / allEnergy.length);
+      }
+
+      const totalRecharges = logs.reduce((s, l) => s + (l.recharges ? l.recharges.length : 0), 0);
+
+      document.getElementById('insight-avg-energy').textContent = avgEnergy + '%';
+      document.getElementById('insight-tasks-done').textContent = doneTasks.length || '0';
+      document.getElementById('insight-recharges').textContent = totalRecharges || '0';
+
+      // Patterns from profile
+      if (state.profile.rechargeActivities.length > 0) {
+        document.getElementById('pattern-recharge').textContent = state.profile.rechargeActivities[0];
+      }
+      if (state.profile.lowEnergyTime) {
+        document.getElementById('pattern-crash').textContent = state.profile.lowEnergyTime;
+      }
+      const personality = state.profile.personality || 50;
+      document.getElementById('pattern-social').textContent = personality > 65 ? 'Extrovert' : personality < 35 ? 'Introvert' : 'Balanced';
+    }
+
+    // ========== START ==========
+    init();
+  </script>
+</body>
+</html>
